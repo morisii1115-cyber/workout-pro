@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Workout Scheduler Ultimate</title>
+
+<style>
+body{
+    font-family:sans-serif;
+    background:#f4f7f6;
+    margin:0;
+    padding:12px;
+}
+
+.container{
+    max-width:700px;
+    margin:auto;
+    background:white;
+    padding:16px;
+    border-radius:14px;
+    box-shadow:0 4px 10px rgba(0,0,0,.1);
+}
+
+h1{text-align:center;margin:8px 0 16px;}
+
+button{
+    border:none;
+    border-radius:6px;
+    padding:6px 10px;
+}
+
+/* ===== タイマー ===== */
+.timer{
+    background:#2c3e50;
+    color:#fff;
+    text-align:center;
+    padding:12px;
+    border-radius:10px;
+    margin-bottom:18px;
+}
+#time{font-size:36px;margin:8px 0}
+
+/* ===== カレンダー ===== */
+.calendar{
+    background:#ecf0f1;
+    padding:12px;
+    border-radius:10px;
+    margin-bottom:20px;
+}
+.grid{
+    display:grid;
+    grid-template-columns:repeat(7,1fr);
+    gap:4px;
+    text-align:center;
+    font-size:12px;
+}
+.day{
+    background:white;
+    padding:6px 0;
+    border-radius:6px;
+}
+.done-day{
+    background:#ffd54f;
+    font-weight:bold;
+}
+
+/* ===== スケジュール ===== */
+.day-section{
+    background:#fafafa;
+    padding:8px;
+    border-radius:8px;
+    margin-bottom:10px;
+}
+.today{
+    border:2px solid #f39c12;
+}
+.task{
+    display:flex;
+    justify-content:space-between;
+    background:#f1f1f1;
+    margin:4px 0;
+    padding:6px;
+    border-radius:6px;
+}
+.done{
+    background:#d4edda;
+    text-decoration:line-through;
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+<h1>🏋️ Workout Scheduler Ultimate</h1>
+
+<!-- ===== タイマー ===== -->
+<div class="timer">
+⏱ インターバル
+<div id="time">00:00</div>
+<button onclick="startTimer(30)">30秒</button>
+<button onclick="startTimer(60)">60秒</button>
+<button onclick="startTimer(90)">90秒</button>
+<button onclick="stopTimer()">停止</button>
+</div>
+
+<!-- ===== カレンダー ===== -->
+<div class="calendar">
+<h3>📅 トレーニング履歴</h3>
+<div id="calendar" class="grid"></div>
+</div>
+
+<!-- ===== スケジュール ===== -->
+<div id="schedule"></div>
+
+<p>今月達成回数：<b id="count">0</b></p>
+</div>
+
+<script>
+/* ========= タイマー ========= */
+let timer=null,remain=0;
+
+function startTimer(sec){
+    clearInterval(timer);
+    remain=sec;
+    updateTime();
+
+    timer=setInterval(()=>{
+        remain--;
+        updateTime();
+        if(remain<=0){
+            clearInterval(timer);
+            alert("セット開始！");
+        }
+    },1000);
+}
+function stopTimer(){clearInterval(timer);}
+function updateTime(){
+    const m=String(Math.floor(remain/60)).padStart(2,"0");
+    const s=String(remain%60).padStart(2,"0");
+    document.getElementById("time").innerText=`${m}:${s}`;
+}
+
+/* ========= データ ========= */
+const days=["月","火","水","木","金","土","日"];
+
+let data=JSON.parse(localStorage.getItem("data"))||{};
+let count=parseInt(localStorage.getItem("count"))||0;
+let history=JSON.parse(localStorage.getItem("history"))||{};
+
+document.getElementById("count").innerText=count;
+
+/* ========= 今日取得 ========= */
+const todayStr=new Date().toISOString().slice(0,10);
+
+/* ========= 完了時に履歴保存 ========= */
+function markToday(){
+    history[todayStr]=true;
+    localStorage.setItem("history",JSON.stringify(history));
+    renderCalendar();
+}
+
+/* ========= カレンダー描画 ========= */
+function renderCalendar(){
+    const cal=document.getElementById("calendar");
+    cal.innerHTML="";
+
+    days.forEach(d=>{
+        const el=document.createElement("div");
+        el.innerText=d;
+        cal.appendChild(el);
+    });
+
+    const now=new Date();
+    const y=now.getFullYear();
+    const m=now.getMonth();
+
+    const first=new Date(y,m,1).getDay();
+    const last=new Date(y,m+1,0).getDate();
+
+    for(let i=0;i<first;i++){
+        cal.appendChild(document.createElement("div"));
+    }
+
+    for(let d=1;d<=last;d++){
+        const dateStr=`${y}-${String(m+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+        const el=document.createElement("div");
+        el.className="day";
+        el.innerText=d;
+
+        if(history[dateStr]) el.classList.add("done-day");
+
+        cal.appendChild(el);
+    }
+}
+
+/* ========= スケジュール ========= */
+function renderSchedule(){
+    const wrap=document.getElementById("schedule");
+    wrap.innerHTML="";
+
+    const today=new Date().getDay();
+    const dayIndex=(today+6)%7;
+
+    days.forEach((d,i)=>{
+        if(!data[d]) data[d]=[];
+
+        const sec=document.createElement("div");
+        sec.className="day-section";
+        if(i===dayIndex) sec.classList.add("today");
+
+        sec.innerHTML=`
+        <b>${d}</b>
+        <input id="i-${d}" placeholder="スクワット20×3">
+        <button onclick="add('${d}')">追加</button>
+        <div id="l-${d}"></div>
+        `;
+        wrap.appendChild(sec);
+
+        renderTasks(d);
+    });
+}
+
+function add(day){
+    const input=document.getElementById(`i-${day}`);
+    if(!input.value) return;
+    data[day].push({t:input.value,done:false});
+    input.value="";
+    save();
+    renderTasks(day);
+}
+
+function renderTasks(day){
+    const list=document.getElementById(`l-${day}`);
+    list.innerHTML="";
+
+    data[day].forEach((t,i)=>{
+        const div=document.createElement("div");
+        div.className="task "+(t.done?"done":"");
+        div.innerHTML=`
+        <span onclick="toggle('${day}',${i})">${t.done?"✅":"⬜"} ${t.t}</span>
+        <button onclick="del('${day}',${i})">削除</button>
+        `;
+        list.appendChild(div);
+    });
+}
+
+function toggle(day,i){
+    const t=data[day][i];
+    t.done=!t.done;
+
+    if(t.done){
+        count++;
+        markToday(); // ← 履歴記録
+    }else{
+        count--;
+    }
+
+    save();
+    document.getElementById("count").innerText=count;
+    renderTasks(day);
+}
+
+function del(day,i){
+    data[day].splice(i,1);
+    save();
+    renderTasks(day);
+}
+
+function save(){
+    localStorage.setItem("data",JSON.stringify(data));
+    localStorage.setItem("count",count);
+}
+
+/* ========= 初期化 ========= */
+renderCalendar();
+renderSchedule();
+</script>
+</body>
+</html>
