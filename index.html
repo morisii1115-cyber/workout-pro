@@ -1,215 +1,233 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>Workout Pro</title>
-
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>筋トレ管理Pro</title>
 <style>
-body{font-family:sans-serif;background:#f4f7f6;margin:0;padding:12px}
-.container{max-width:760px;margin:auto;background:white;padding:16px;border-radius:14px}
-h2{margin:14px 0 8px}
-button{border:none;padding:6px 10px;border-radius:6px;background:#2c3e50;color:white;margin:2px}
-.task{background:#f1f1f1;margin:4px 0;padding:8px;border-radius:6px}
-.done{background:#d4edda;text-decoration:line-through}
-input{padding:4px;margin:2px;width:60px}
-.small{width:40px}
-.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
-.day{background:#eee;padding:5px;text-align:center;border-radius:5px}
-.done-day{background:#ffd54f}
-.stat{font-weight:bold}
+body { font-family: sans-serif; background:#f4f7f6; margin:0; padding:0; }
+header { background:#2c3e50; color:white; padding:15px; text-align:center; }
+nav { display:flex; justify-content:space-around; background:#34495e; }
+nav button {
+  flex:1; padding:12px; border:none; background:none;
+  color:white; font-size:14px; cursor:pointer;
+}
+nav button:hover { background:#2c3e50; }
+
+.container { padding:20px; max-width:700px; margin:auto; }
+.hidden { display:none; }
+
+.day-box { background:white; padding:15px; margin-bottom:15px; border-radius:10px; }
+input { padding:6px; margin:3px; }
+button { padding:6px 10px; cursor:pointer; }
+
+.task { display:flex; justify-content:space-between; padding:8px; background:#ecf0f1; margin:5px 0; border-radius:6px; }
+.done { background:#d5f5e3; text-decoration:line-through; }
+
+.calendar-day {
+  display:inline-block;
+  width:40px; height:40px;
+  line-height:40px;
+  margin:3px;
+  text-align:center;
+  border-radius:6px;
+  background:#ecf0f1;
+}
+.calendar-done { background:#2ecc71; color:white; }
+
+.timer-box { text-align:center; margin:15px 0; }
+.big { font-size:24px; }
 </style>
 </head>
-
 <body>
+
+<header>🏋️‍♂️ 筋トレ管理Pro</header>
+
+<nav>
+  <button onclick="showPage('manage')">メニュー管理</button>
+  <button onclick="showPage('train')">トレーニング</button>
+  <button onclick="showPage('calendar')">カレンダー</button>
+</nav>
+
 <div class="container">
 
-<h1>🏋️ Workout Pro</h1>
+<!-- メニュー管理 -->
+<div id="manage-page">
+  <h2>曜日別メニュー管理</h2>
+  <div id="manage-container"></div>
+</div>
 
-<h2>📅 曜日メニュー管理</h2>
-<select id="daySelect" onchange="loadSelectedDay()"></select>
-<br>
-<input id="menuName" placeholder="種目名">
-<input id="menuReps" class="small" placeholder="回">
-<input id="menuSets" class="small" placeholder="セット">
-<button onclick="addMenu()">追加</button>
+<!-- トレーニング -->
+<div id="train-page" class="hidden">
+  <h2>今日のトレーニング</h2>
+  <div id="today-workout"></div>
 
-<div id="menuList"></div>
+  <div class="timer-box">
+    <div class="big" id="timer">60</div>
+    <button onclick="startTimer()">スタート</button>
+  </div>
+</div>
 
-<h2>📋 今日のメニュー</h2>
-<div id="todayTasks"></div>
-
-<p>今月達成回数：<span id="count">0</span></p>
-
-<h2>🏆 ストリーク</h2>
-連続：<span id="streak" class="stat">0</span>日　
-最高：<span id="best" class="stat">0</span>日
-
-<h2>📅 履歴</h2>
-<div id="calendar" class="grid"></div>
+<!-- カレンダー -->
+<div id="calendar-page" class="hidden">
+  <h2>トレーニング履歴</h2>
+  <div id="stats"></div>
+  <div id="calendar"></div>
+</div>
 
 </div>
 
 <script>
+const days = ["日曜日","月曜日","火曜日","水曜日","木曜日","金曜日","土曜日"];
+let menuData = JSON.parse(localStorage.getItem("menuData")) || {};
+let history = JSON.parse(localStorage.getItem("history")) || {};
 
-/* ===== 日付 ===== */
-const todayStr=new Date().toISOString().slice(0,10);
-const todayDay=new Date().getDay();
-const lastDate=localStorage.getItem("lastDate");
-
-/* ===== データ ===== */
-let menus=JSON.parse(localStorage.getItem("menus"))||{
-  0:[],1:[],2:[],3:[],4:[],5:[],6:[]
-};
-let history=JSON.parse(localStorage.getItem("history"))||{};
-let doneState=JSON.parse(localStorage.getItem("doneState"))||{};
-
-/* ===== 日付変更リセット ===== */
-if(lastDate!==todayStr){
-  doneState={};
-  localStorage.setItem("doneState",JSON.stringify(doneState));
-  localStorage.setItem("lastDate",todayStr);
+function save() {
+  localStorage.setItem("menuData", JSON.stringify(menuData));
+  localStorage.setItem("history", JSON.stringify(history));
 }
 
-/* ===== 曜日セレクト ===== */
-const days=["日","月","火","水","木","金","土"];
-const select=document.getElementById("daySelect");
-days.forEach((d,i)=>{
-  select.innerHTML+=`<option value="${i}">${d}曜日</option>`;
-});
-select.value=todayDay;
+function showPage(page) {
+  document.getElementById("manage-page").classList.add("hidden");
+  document.getElementById("train-page").classList.add("hidden");
+  document.getElementById("calendar-page").classList.add("hidden");
+  document.getElementById(page+"-page").classList.remove("hidden");
+  if(page==="train") renderToday();
+  if(page==="calendar") renderCalendar();
+}
 
-/* ===== メニュー管理 ===== */
-function loadSelectedDay(){
-  const d=select.value;
-  const list=document.getElementById("menuList");
+/* -------- メニュー管理 -------- */
+
+function renderManage() {
+  const container = document.getElementById("manage-container");
+  container.innerHTML = "";
+  days.forEach(day=>{
+    if(!menuData[day]) menuData[day]=[];
+    let box = document.createElement("div");
+    box.className="day-box";
+    box.innerHTML=`<h3>${day}</h3>
+    <input id="name-${day}" placeholder="種目">
+    <input type="number" id="rep-${day}" placeholder="回数" style="width:60px">
+    <input type="number" id="set-${day}" placeholder="セット" style="width:60px">
+    <button onclick="addMenu('${day}')">追加</button>
+    <div id="list-${day}"></div>`;
+    container.appendChild(box);
+    renderMenuList(day);
+  });
+}
+
+function addMenu(day){
+  let name=document.getElementById("name-"+day).value;
+  let rep=document.getElementById("rep-"+day).value;
+  let set=document.getElementById("set-"+day).value;
+  if(!name) return;
+  menuData[day].push({name,rep,set});
+  save();
+  renderMenuList(day);
+}
+
+function renderMenuList(day){
+  let list=document.getElementById("list-"+day);
   list.innerHTML="";
-  menus[d].forEach((m,i)=>{
+  menuData[day].forEach((m,i)=>{
     list.innerHTML+=`
-      <div class="task">
-        ${m.name} (${m.reps}回 × ${m.sets}セット)
-        <button onclick="removeMenu(${d},${i})">削除</button>
-      </div>
-    `;
+    <div class="task">
+      ${m.name} ${m.rep}回 × ${m.set}セット
+      <button onclick="deleteMenu('${day}',${i})">削除</button>
+    </div>`;
   });
 }
 
-function addMenu(){
-  const d=select.value;
-  const name=document.getElementById("menuName").value;
-  const reps=document.getElementById("menuReps").value;
-  const sets=document.getElementById("menuSets").value;
-  if(!name||!reps||!sets) return;
-
-  menus[d].push({
-    name:name,
-    reps:parseInt(reps),
-    sets:parseInt(sets)
-  });
-
-  saveMenus();
-  document.getElementById("menuName").value="";
-  document.getElementById("menuReps").value="";
-  document.getElementById("menuSets").value="";
-  loadSelectedDay();
-  renderToday();
+function deleteMenu(day,i){
+  menuData[day].splice(i,1);
+  save();
+  renderMenuList(day);
 }
 
-function removeMenu(d,i){
-  menus[d].splice(i,1);
-  saveMenus();
-  loadSelectedDay();
-  renderToday();
-}
+/* -------- トレーニング -------- */
 
-function saveMenus(){
-  localStorage.setItem("menus",JSON.stringify(menus));
-}
-
-/* ===== 今日の表示 ===== */
 function renderToday(){
-  const wrap=document.getElementById("todayTasks");
-  wrap.innerHTML="";
-  menus[todayDay].forEach((m,i)=>{
-    const key=todayStr+"_"+i;
-    const checked=doneState[key]||false;
-
-    wrap.innerHTML+=`
-      <div class="task ${checked?"done":""}">
-        <div onclick="toggleDone(${i})">
-        ${checked?"✅":"⬜"} ${m.name}
-        </div>
-        <div>
-          回数: <input type="number" value="${m.reps}"
-            onchange="updateValue(${todayDay},${i},'reps',this.value)">
-          セット: <input type="number" value="${m.sets}"
-            onchange="updateValue(${todayDay},${i},'sets',this.value)">
-        </div>
-      </div>
-    `;
-  });
-
-  document.getElementById("count").innerText=getMonthlyCount();
-  renderCalendar();
-  renderStreak();
-}
-
-function updateValue(day,index,type,value){
-  menus[day][index][type]=parseInt(value);
-  saveMenus();
-}
-
-/* ===== 完了処理 ===== */
-function toggleDone(i){
-  const key=todayStr+"_"+i;
-  doneState[key]=!doneState[key];
-  if(doneState[key]){
-    history[todayStr]=true;
+  const today=new Date();
+  const dayName=days[today.getDay()];
+  const container=document.getElementById("today-workout");
+  container.innerHTML=`<h3>${dayName}</h3>`;
+  if(!menuData[dayName]||menuData[dayName].length===0){
+    container.innerHTML+="メニューなし";
+    return;
   }
-  localStorage.setItem("doneState",JSON.stringify(doneState));
-  localStorage.setItem("history",JSON.stringify(history));
-  renderToday();
+  menuData[dayName].forEach((m,i)=>{
+    container.innerHTML+=`
+    <div class="task">
+      <span>${m.name} ${m.rep}回 × ${m.set}セット</span>
+      <button onclick="completeWorkout()">完了</button>
+    </div>`;
+  });
 }
 
-/* ===== 月間回数 ===== */
-function getMonthlyCount(){
-  const ym=new Date().toISOString().slice(0,7);
-  return Object.keys(history).filter(d=>d.startsWith(ym)).length;
+function completeWorkout(){
+  const todayStr=new Date().toISOString().split("T")[0];
+  history[todayStr]=true;
+  save();
+  alert("記録しました！");
 }
 
-/* ===== カレンダー ===== */
+/* -------- カレンダー -------- */
+
 function renderCalendar(){
   const cal=document.getElementById("calendar");
+  const stats=document.getElementById("stats");
   cal.innerHTML="";
-  for(let i=1;i<=31;i++){
-    const d=document.createElement("div");
-    d.className="day";
-    const key=todayStr.slice(0,8)+String(i).padStart(2,"0");
-    if(history[key]) d.classList.add("done-day");
-    d.innerText=i;
-    cal.appendChild(d);
+  const now=new Date();
+  const year=now.getFullYear();
+  const month=now.getMonth();
+  const daysInMonth=new Date(year,month+1,0).getDate();
+
+  let monthlyCount=0;
+  let streak=0;
+  let currentStreak=0;
+
+  for(let d=1;d<=daysInMonth;d++){
+    let dateStr=`${year}-${String(month+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+    let div=document.createElement("div");
+    div.className="calendar-day";
+    div.innerText=d;
+    if(history[dateStr]){
+      div.classList.add("calendar-done");
+      monthlyCount++;
+      currentStreak++;
+      streak=Math.max(streak,currentStreak);
+    }else{
+      currentStreak=0;
+    }
+    cal.appendChild(div);
   }
+
+  stats.innerHTML=`
+  <p>月間回数: ${monthlyCount} 回</p>
+  <p>最大連続達成日数: ${streak} 日</p>`;
 }
 
-/* ===== ストリーク ===== */
-function renderStreak(){
-  let days=Object.keys(history).sort();
-  let streak=0,best=0,prev=null;
-  days.forEach(d=>{
-    if(!prev||(new Date(d)-new Date(prev))===86400000){
-      streak++;
-      best=Math.max(best,streak);
-    }else streak=1;
-    prev=d;
-  });
-  document.getElementById("streak").innerText=streak;
-  document.getElementById("best").innerText=best;
+/* -------- タイマー -------- */
+
+let timerInterval;
+function startTimer(){
+  let time=60;
+  const display=document.getElementById("timer");
+  clearInterval(timerInterval);
+  timerInterval=setInterval(()=>{
+    time--;
+    display.innerText=time;
+    if(time<=0){
+      clearInterval(timerInterval);
+      alert("休憩終了！");
+    }
+  },1000);
 }
 
-/* ===== 初期表示 ===== */
-loadSelectedDay();
-renderToday();
-
+/* 初期化 */
+renderManage();
+showPage("manage");
 </script>
+
 </body>
 </html>
