@@ -6,62 +6,16 @@
 <title>Workout Ultimate Pro MAX</title>
 
 <style>
-body{
-  font-family:sans-serif;
-  background:#f4f7f6;
-  margin:0;
-  padding:12px;
-}
-.container{
-  max-width:760px;
-  margin:auto;
-  background:white;
-  padding:16px;
-  border-radius:14px;
-}
+body{font-family:sans-serif;background:#f4f7f6;margin:0;padding:12px}
+.container{max-width:760px;margin:auto;background:white;padding:16px;border-radius:14px}
 h2{margin:14px 0 8px}
-button{
-  border:none;
-  padding:6px 10px;
-  border-radius:6px;
-  background:#2c3e50;
-  color:white;
-  margin:2px;
-}
-.timer{
-  background:#34495e;
-  color:white;
-  text-align:center;
-  padding:10px;
-  border-radius:10px;
-}
-#time{font-size:32px}
-.grid{
-  display:grid;
-  grid-template-columns:repeat(7,1fr);
-  gap:3px;
-}
-.day{
-  background:#eee;
-  padding:5px;
-  text-align:center;
-  border-radius:5px;
-}
-.done-day{background:#ffd54f}
-.task{
-  display:flex;
-  justify-content:space-between;
-  background:#f1f1f1;
-  margin:4px 0;
-  padding:6px;
-  border-radius:6px;
-}
-.done{
-  background:#d4edda;
-  text-decoration:line-through;
-}
+button{border:none;padding:6px 10px;border-radius:6px;background:#2c3e50;color:white;margin:2px}
+.task{display:flex;justify-content:space-between;background:#f1f1f1;margin:4px 0;padding:6px;border-radius:6px}
+.done{background:#d4edda;text-decoration:line-through}
 input{padding:5px;margin:3px}
-canvas{width:100%;max-height:200px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.day{background:#eee;padding:5px;text-align:center;border-radius:5px}
+.done-day{background:#ffd54f}
 .stat{font-weight:bold}
 </style>
 </head>
@@ -71,213 +25,33 @@ canvas{width:100%;max-height:200px}
 
 <h1>🏋️ Workout Ultimate Pro MAX</h1>
 
-<h2>⏱ タイマー</h2>
-<div class="timer">
-<div id="time">00:00</div>
-<button onclick="startTimer(30)">30秒</button>
-<button onclick="startTimer(60)">60秒</button>
-<button onclick="startTimer(90)">90秒</button>
-<button onclick="startTabata()">🔥タバタ</button>
-<button onclick="stopTimer()">停止</button>
-</div>
-
-<h2>🏆 ストリーク</h2>
-<div>
-連続：<span id="streak" class="stat">0</span>日　
-最高：<span id="best" class="stat">0</span>日
-</div>
-
-<h2>⚖️ 体重ログ</h2>
-<input id="weight" placeholder="体重kg">
-<input id="fat" placeholder="体脂肪%">
-<button onclick="addWeight()">追加</button>
-<canvas id="chart"></canvas>
-
-<h2>📅 履歴</h2>
-<div id="calendar" class="grid"></div>
-
-<h2>🚀 テンプレ</h2>
-<button onclick="quick('腕立て 20×3')">胸</button>
-<button onclick="quick('スクワット 20×3')">脚</button>
-<button onclick="quick('懸垂 10×3')">背中</button>
-<button onclick="quick('プランク 60秒×3')">腹</button>
+<h2>📅 曜日メニュー管理</h2>
+<select id="daySelect" onchange="loadSelectedDay()"></select>
+<br>
+<input id="menuInput" placeholder="種目追加">
+<button onclick="addMenu()">追加</button>
+<div id="menuList"></div>
 
 <h2>📋 今日のメニュー</h2>
-<input id="taskInput">
-<button onclick="addTask()">追加</button>
-<div id="tasks"></div>
+<div id="todayTasks"></div>
 
 <p>今月達成回数：<span id="count">0</span></p>
 
-<button onclick="enableNotify()">🔔 通知ON</button>
+<h2>🏆 ストリーク</h2>
+連続：<span id="streak" class="stat">0</span>日　
+最高：<span id="best" class="stat">0</span>日
+
+<h2>📅 履歴</h2>
+<div id="calendar" class="grid"></div>
 
 </div>
 
 <script>
 
 /* ===== 日付 ===== */
-const today=new Date().toISOString().slice(0,10);
+const todayStr=new Date().toISOString().slice(0,10);
+const todayDay=new Date().getDay();
 const lastDate=localStorage.getItem("lastDate");
 
 /* ===== データ ===== */
-let data=JSON.parse(localStorage.getItem("data"))||[];
-let history=JSON.parse(localStorage.getItem("history"))||{};
-let weights=JSON.parse(localStorage.getItem("weights"))||[];
-
-/* ===== 日付が変わったらチェックリセット ===== */
-if(lastDate !== today){
-  data = data.map(d => ({...d, done:false}));
-  localStorage.setItem("data",JSON.stringify(data));
-  localStorage.setItem("lastDate",today);
-}
-
-/* ===== タスク ===== */
-function addTask(txt){
-  const t=txt||document.getElementById("taskInput").value;
-  if(!t) return;
-  data.push({t,done:false});
-  save(); render();
-}
-function quick(t){addTask(t)}
-
-function toggle(i){
-  data[i].done=!data[i].done;
-  if(data[i].done){
-    history[today]=true;
-  }
-  save(); render();
-}
-
-function render(){
-  const wrap=document.getElementById("tasks");
-  wrap.innerHTML="";
-  data.forEach((d,i)=>{
-    wrap.innerHTML+=`
-    <div class="task ${d.done?"done":""}">
-    <span onclick="toggle(${i})">${d.done?"✅":"⬜"} ${d.t}</span>
-    </div>`;
-  });
-
-  document.getElementById("count").innerText=getMonthlyCount();
-  renderCalendar();
-  renderStreak();
-}
-
-function save(){
-  localStorage.setItem("data",JSON.stringify(data));
-  localStorage.setItem("history",JSON.stringify(history));
-}
-
-/* ===== 月間回数（履歴から自動計算） ===== */
-function getMonthlyCount(){
-  const ym = new Date().toISOString().slice(0,7);
-  return Object.keys(history).filter(d => d.startsWith(ym)).length;
-}
-
-/* ===== タイマー ===== */
-let timer,remain;
-function startTimer(sec){
-  clearInterval(timer);
-  remain=sec;
-  updateTime();
-  timer=setInterval(()=>{
-    remain--;
-    updateTime();
-    if(remain<=0){clearInterval(timer);alert("GO!");}
-  },1000);
-}
-function stopTimer(){clearInterval(timer);}
-function updateTime(){
-  const m=String(Math.floor(remain/60)).padStart(2,"0");
-  const s=String(remain%60).padStart(2,"0");
-  document.getElementById("time").innerText=`${m}:${s}`;
-}
-
-/* タバタ */
-function startTabata(){
-  let round=0;
-  function cycle(){
-    if(round>=8) return alert("終了！");
-    startTimer(20);
-    setTimeout(()=>startTimer(10),20000);
-    round++;
-    setTimeout(cycle,30000);
-  }
-  cycle();
-}
-
-/* ===== カレンダー ===== */
-function renderCalendar(){
-  const cal=document.getElementById("calendar");
-  cal.innerHTML="";
-  for(let i=1;i<=31;i++){
-    const d=document.createElement("div");
-    d.className="day";
-    const key=today.slice(0,8)+String(i).padStart(2,"0");
-    if(history[key]) d.classList.add("done-day");
-    d.innerText=i;
-    cal.appendChild(d);
-  }
-}
-
-/* ===== ストリーク ===== */
-function renderStreak(){
-  let days=Object.keys(history).sort();
-  let streak=0,best=0,prev=null;
-
-  days.forEach(d=>{
-    if(!prev || (new Date(d)-new Date(prev))===86400000){
-      streak++;
-      best=Math.max(best,streak);
-    }else streak=1;
-    prev=d;
-  });
-
-  document.getElementById("streak").innerText=streak;
-  document.getElementById("best").innerText=best;
-}
-
-/* ===== 体重グラフ ===== */
-function addWeight(){
-  const w=document.getElementById("weight").value;
-  if(!w) return;
-  weights.push({d:today,w:parseFloat(w)});
-  localStorage.setItem("weights",JSON.stringify(weights));
-  drawChart();
-}
-
-function drawChart(){
-  const c=document.getElementById("chart");
-  const ctx=c.getContext("2d");
-  ctx.clearRect(0,0,c.width,c.height);
-  if(weights.length<2) return;
-
-  const max=Math.max(...weights.map(x=>x.w));
-  const min=Math.min(...weights.map(x=>x.w));
-
-  ctx.beginPath();
-  weights.forEach((p,i)=>{
-    const x=i*(c.width/(weights.length-1));
-    const y=c.height-((p.w-min)/(max-min))*c.height;
-    if(i===0) ctx.moveTo(x,y);
-    else ctx.lineTo(x,y);
-  });
-  ctx.stroke();
-}
-
-/* ===== 通知 ===== */
-function enableNotify(){
-  Notification.requestPermission().then(()=>{
-    setInterval(()=>{
-      new Notification("今日トレーニングした？💪");
-    },86400000);
-  });
-}
-
-/* ===== 初期化 ===== */
-render();
-drawChart();
-
-</script>
-</body>
-</html>
+let menus=JSON.parse(localSt
